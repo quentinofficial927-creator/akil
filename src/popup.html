@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AKIL</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body class="popup">
+
+  <!-- ========== 首次启动：欢迎 + 选语言 ========== -->
+  <div id="onboarding" class="onboarding" hidden>
+    <div class="ob-head">
+      <img src="../icons/icon48.png" alt="" class="ob-logo" />
+      <h1>AKIL</h1>
+      <!-- 多语言标语：不认识拉丁字母的人也能认出自己的文字 -->
+      <p class="ob-tagline multi">
+        <span dir="rtl">ئانا تىلىڭىزدا ئوقۇڭ</span>
+        <span>·</span>
+        <span>Ана тілде оқы</span>
+        <span>·</span>
+        <span>Читай на родном</span>
+        <span>·</span>
+        <span>Read in your language</span>
+      </p>
+    </div>
+
+    <p class="ob-prompt">
+      Choose your language · Тілді таңдаңыз · Выберите язык ·
+      <span dir="rtl">تىل تاللاڭ</span> · 언어 선택 · भाषा चुनें
+    </p>
+
+    <!-- 12 种语言平铺，不分组不折叠 -->
+    <div id="ob-lang-list" class="ob-lang-list"></div>
+
+    <p class="ob-foot">You can change this later in settings.</p>
+  </div>
+
+  <!-- ========== 日常界面 ========== -->
+  <div id="main" hidden>
+    <header class="pop-head">
+      <img src="../icons/icon48.png" alt="" class="pop-logo" />
+      <div>
+        <h1>AKIL</h1>
+        <p id="tagline" class="pop-tagline"></p>
+      </div>
+    </header>
+
+    <section class="block">
+      <div class="lang-row">
+        <span id="current-lang" class="current-lang"></span>
+        <button id="change-lang" class="text-btn"></button>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="switch-row">
+        <span id="enable-label" class="switch-text"></span>
+        <button id="enable-toggle" class="switch" role="switch" aria-checked="true">
+          <span class="knob"></span>
+        </button>
+      </div>
+
+      <div class="switch-row">
+        <span id="original-label" class="switch-text"></span>
+        <button id="original-toggle" class="switch" role="switch" aria-checked="false">
+          <span class="knob"></span>
+        </button>
+      </div>
+    </section>
+
+    <p id="hint" class="hint"></p>
+
+    <footer class="pop-foot">
+      <button id="open-options" class="link-btn">⚙︎</button>
+      <span id="status" class="status"></span>
+    </footer>
+  </div>
+
+  <!-- 换语言时的选择层 -->
+  <div id="lang-picker" class="lang-picker" hidden>
+    <div class="picker-head">
+      <button id="picker-close" class="text-btn">✕</button>
+      <span id="picker-title"></span>
+    </div>
+    <div id="picker-list" class="ob-lang-list"></div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

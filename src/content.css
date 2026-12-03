@@ -1,0 +1,141 @@
+/* ============================================================
+   AKIL · 注入到知乎页面的样式
+   只影响自己的元素和译文排版，不破坏知乎原有样式
+   ============================================================ */
+
+/* ---------- 左上角品牌名 AKIL ---------- */
+.akil-brand {
+  display: inline-block;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  color: #4f46e5;
+  line-height: 1;
+  vertical-align: middle;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  /* 品牌名永远 LTR，即使整页是 RTL */
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+/* ---------- 翻译中：整段轻微变淡 ---------- */
+/* 不插入额外元素，避免破坏知乎的 flex/grid 布局 */
+[data-akil-loading="1"] {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+[data-akil-loading="1"]::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 5px;
+  border-radius: 50%;
+  background: #4f46e5;
+  vertical-align: middle;
+  animation: akil-pulse 1s ease-in-out infinite;
+}
+
+@keyframes akil-pulse {
+  0%, 100% { transform: scale(0.8); opacity: 0.35; }
+  50%      { transform: scale(1.25); opacity: 0.9; }
+}
+
+/* ---------- 译文元素 ---------- */
+[data-akil-translated="1"] {
+  /* 按内容自身方向排版，中外混排时标点不会跑位 */
+  unicode-bidi: plaintext;
+}
+
+[data-akil-rtl="1"] {
+  text-align: right;
+}
+
+/* 导航栏、按钮这类小控件不要强制右对齐，否则会把 flex 布局挤歪 */
+nav [data-akil-rtl="1"],
+button [data-akil-rtl="1"],
+[role="button"] [data-akil-rtl="1"],
+.Button [data-akil-rtl="1"],
+.Tabs [data-akil-rtl="1"] {
+  text-align: inherit;
+}
+
+/* 悬停反馈：只在长文本上提示「可以看原文」，
+   按钮和导航不加底色，否则整页都在闪 */
+p[data-akil-translated="1"]:hover,
+h1[data-akil-translated="1"]:hover,
+h2[data-akil-translated="1"]:hover,
+li[data-akil-translated="1"]:hover,
+.RichText [data-akil-translated="1"]:hover {
+  background-color: rgba(79, 70, 229, 0.045);
+  border-radius: 3px;
+}
+
+/* ---------- 悬停提示：显示中文原文 ---------- */
+.akil-tooltip {
+  position: absolute;
+  z-index: 2147483000;
+  max-width: min(520px, 88vw);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 10px 13px;
+  background: #1f2430;
+  color: #f2f4f8;
+  font-size: 13px;
+  line-height: 1.65;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- 右下角错误提示 ---------- */
+.akil-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483001;
+  max-width: 340px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #2a1f1a;
+  color: #ffe9df;
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 150, 100, 0.3);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.3);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  animation: akil-slide-in 0.25s ease-out;
+}
+
+@keyframes akil-slide-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+.akil-toast span { flex: 1; word-break: break-word; }
+
+.akil-toast-close {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: #ffb89a;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+  font-family: inherit;
+}
+
+.akil-toast-close:hover { color: #fff; }
+
+@media (max-width: 480px) {
+  .akil-toast { right: 10px; left: 10px; bottom: 10px; max-width: none; }
+}
