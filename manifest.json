@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AKIL",
-  "version": "1.2.0",
-  "description": "ئانا تىلىڭىزدا ئوقۇڭ · བོད་ཡིག · Ана тілде · Читай на родном · اقرأ بلغتك · Read Zhihu in your own language — 12 languages",
+  "version": "1.3.0",
+  "description": "ئانا تىلىڭىزدا ئوقۇڭ · བོད་ཡིག · Ана тілде · Читай на родном · اقرأ بلغتك · Read Chinese websites in your own language — 12 languages",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -24,8 +24,17 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.zhihu.com/*"],
-      "js": ["src/content.js"],
+      "matches": [
+        "*://*.zhihu.com/*",
+        "*://*.bilibili.com/*",
+        "*://*.douyin.com/*",
+        "*://*.xiaohongshu.com/*",
+        "*://*.weibo.com/*",
+        "*://tieba.baidu.com/*",
+        "*://*.toutiao.com/*",
+        "*://*.douban.com/*"
+      ],
+      "js": ["src/sites.js", "src/content.js"],
       "css": ["src/content.css"],
       "run_at": "document_idle",
       "all_frames": false
@@ -34,6 +43,13 @@
   "permissions": ["storage"],
   "host_permissions": [
     "*://*.zhihu.com/*",
+    "*://*.bilibili.com/*",
+    "*://*.douyin.com/*",
+    "*://*.xiaohongshu.com/*",
+    "*://*.weibo.com/*",
+    "*://tieba.baidu.com/*",
+    "*://*.toutiao.com/*",
+    "*://*.douban.com/*",
     "https://api.deepseek.com/*",
     "https://dashscope.aliyuncs.com/*",
     "https://api.moonshot.cn/*",

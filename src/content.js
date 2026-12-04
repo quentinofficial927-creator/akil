@@ -103,6 +103,11 @@
   // ---------- 左上角 logo 换成 AKIL ----------
   // 知乎 logo 是 SVG 图形不是文字，TreeWalker 看不到，单独处理
   function replaceLogo() {
+    // 只在知乎替换 logo。
+    // 在 B 站、抖音等平台把别人的 logo 换成 AKIL 是不对的 ——
+    // 我们是帮用户读这些网站，不是冒充它们。
+    if (CURRENT_SITE.key !== 'zhihu') return;
+
     const selectors = [
       '.ZhihuLogo',
       '[class*="ZhihuLogo"]',
@@ -138,18 +143,27 @@
   }
 
   // ---------- 不翻译的区域 ----------
-  const SKIP_TREE = [
-    'script', 'style', 'noscript', 'svg', 'canvas', 'video', 'audio',
-    'pre', 'code', 'kbd', 'samp', 'var',
-    'textarea', 'select', 'option',
-    '[contenteditable="true"]',
-    '.katex', '.MathJax', '.MathJax_Display',
-    '.CodeMirror', '.highlight',
-    // 用户名：翻译人名会让人找不到作者
-    '.UserLink-link', '.AuthorInfo-name', '.UserLink',
-    '.CommentItem-metaName',
-    '[data-akil-skip]',
-  ].join(',');
+  // 规则来自 sites.js：通用规则 + 当前域名的专属规则。
+  // sites.js 在本文件之前加载，通过 globalThis.AKIL_SITES 传入。
+  //
+  // 这样做的好处：加新平台只改 sites.js 和 manifest，引擎不用动。
+  // 兜底：万一 sites.js 没加载上，用一份最小通用规则，
+  // 保证扩展仍能工作而不是整个崩掉。
+  const SKIP_TREE = (globalThis.AKIL_SITES
+    ? globalThis.AKIL_SITES.buildSkipSelector(location.hostname)
+    : [
+        'script', 'style', 'noscript', 'svg', 'canvas', 'video', 'audio',
+        'pre', 'code', 'kbd', 'samp', 'var',
+        'textarea', 'select', 'option',
+        '[contenteditable="true"]',
+        '.katex', '.MathJax', '.CodeMirror', '.highlight',
+        '[data-akil-skip]',
+      ].join(','));
+
+  // 当前站点信息，用于日志和 logo 替换判断
+  const CURRENT_SITE = globalThis.AKIL_SITES
+    ? globalThis.AKIL_SITES.getSite(location.hostname)
+    : { key: '', name: '' };
 
   function inSkippedTree(node) {
     const el = node.parentElement;
