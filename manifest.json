@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AKIL",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "ئانا تىلىڭىزدا ئوقۇڭ · བོད་ཡིག · Ана тілде · Читай на родном · اقرأ بلغتك · Read Chinese websites in your own language — 12 languages",
   "icons": {
     "16": "icons/icon16.png",

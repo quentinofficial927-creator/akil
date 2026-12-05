@@ -36,10 +36,15 @@
   let isFlushing = false;
   // 连续失败次数，用来限制重试，避免失败时无限刷 API
   let failCount = 0;
+  // 与 background 同步的限流冷却时间戳
+  let cooldownUntil = 0;
 
   const originalByNode = new Map();
   const originalByEl = new WeakMap();
   const seenNodes = new WeakSet();
+  // 每个节点的尝试次数。失败可以重试，但不能无限重试。
+  const nodeAttempts = new WeakMap();
+  const MAX_ATTEMPTS = 3;
 
   // ---------- 启动 ----------
   async function init() {
@@ -51,6 +56,7 @@
     replaceLogo();
     scanPage();
     startMutationObserver();
+    startSafetySweep();
     setupHoverOriginals();
     chrome.storage.onChanged.addListener(onStorageChanged);
   }
@@ -209,18 +215,87 @@
     return out;
   }
 
+  // ---------- 只翻译看得到的部分 ----------
+  // v2 一度改成「整页一次翻完」，结果打开一个信息流页面要发十几个请求，
+  // 前几屏反而迟迟不出来 —— 慢就慢在这里。
+  // 改回 IntersectionObserver：只翻接近视口的文本，滚动时再翻下面的。
+  let viewportObserver = null;
+
+  function ensureViewportObserver() {
+    if (viewportObserver) return viewportObserver;
+
+    viewportObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target;
+          viewportObserver.unobserve(el);
+
+          // 元素进入视野后，才把它的文本节点放进待翻译队列
+          for (const node of collectTextNodes(el)) {
+            if (seenNodes.has(node)) continue;
+            seenNodes.add(node);
+            pending.add(node);
+          }
+        }
+        if (pending.size || pendingAttrs.size) scheduleFlush();
+      },
+      // 提前 400px 开始翻，用户滚到时基本已经好了
+      { rootMargin: '400px 0px', threshold: 0.01 }
+    );
+
+    return viewportObserver;
+  }
+
   function scanPage(root) {
     const target = root || document.body;
     if (!target) return;
 
     const base = target.nodeType === Node.ELEMENT_NODE ? target : document.body;
+    const obs = ensureViewportObserver();
 
-    for (const node of collectTextNodes(base)) {
-      seenNodes.add(node);
-      pending.add(node);
+    // 先看整块文本（导航、按钮这类短元素直接排队，不必等滚动）
+    const blocks = [];
+    const walker = document.createTreeWalker(base, NodeFilter.SHOW_ELEMENT, {
+      acceptNode(el) {
+        if (el.dataset && el.dataset.akilSeen === '1') return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+
+    let el;
+    while ((el = walker.nextNode())) blocks.push(el);
+
+    for (const block of blocks) {
+      if (block.dataset) block.dataset.akilSeen = '1';
+      obs.observe(block);
     }
 
     collectPlaceholders(base);
+
+    // 页面刚打开时，先把当前视口内的元素立刻处理一次，
+    // 避免用户盯着空白等 IntersectionObserver 的首次回调
+    triggerVisibleNow();
+  }
+
+  // 立刻处理视口内的元素（首次加载 / 切换页面后调用）
+  function triggerVisibleNow() {
+    const vh = window.innerHeight;
+    const all = document.querySelectorAll('[data-akil-seen="1"]');
+
+    let count = 0;
+    for (const el of all) {
+      if (count >= 120) break; // 单次上限，防止一次性塞爆队列
+      const r = el.getBoundingClientRect();
+      if (r.bottom < -400 || r.top > vh + 400) continue;
+
+      for (const node of collectTextNodes(el)) {
+        if (seenNodes.has(node)) continue;
+        seenNodes.add(node);
+        pending.add(node);
+        count++;
+      }
+    }
 
     if (pending.size || pendingAttrs.size) scheduleFlush();
   }
@@ -330,14 +405,38 @@
 
       nodes.forEach((n) => unmarkLoading(n.parentElement));
 
+      // 判断哪些节点真的没译出来：
+      // 结果缺失，或结果与原文相同（降级填回的原文），都算失败。
+      const failed = [];
+      nodes.forEach((n, i) => {
+        const t = partial[i];
+        if (!t || t.trim() === (n.nodeValue || '').trim()) failed.push(n);
+      });
+
+      failed.forEach((n) => {
+        const a = (nodeAttempts.get(n) || 0) + 1;
+        nodeAttempts.set(n, a);
+        // 关键：把节点从「已处理」里移除，否则它永远停在中文。
+        // seenNodes 是 WeakSet，支持 delete。
+        if (a <= MAX_ATTEMPTS && n.isConnected) {
+          seenNodes.delete(n);
+          // 退避重试：1.5s / 3s / 4.5s
+          setTimeout(() => {
+            if (n.isConnected) {
+              pending.add(n);
+              scheduleFlush();
+            }
+          }, 1500 * a);
+        }
+      });
+
+      // background 告知「限流中」，记下来，暂停自动补翻
+      if (resp && resp.cooldown) {
+        cooldownUntil = Date.now() + resp.cooldown * 1000;
+      }
+
       if (!resp || !resp.ok) {
         failCount++;
-        // 同一批重试两次仍失败就放弃，避免无限刷 API
-        if (failCount <= 2) {
-          nodes.forEach((n, i) => {
-            if (!partial[i] && n.isConnected) pending.add(n);
-          });
-        }
         if (failCount === 1 || failCount % 5 === 0) {
           toast(resp && resp.error ? resp.error : '部分内容翻译失败');
         }
@@ -480,6 +579,39 @@
       tooltipEl.remove();
       tooltipEl = null;
     }
+  }
+
+  // ---------- 安全网：定期扫一遍漏掉的中文 ----------
+  // 为什么需要：IntersectionObserver 在知乎这种单页应用里并不总是可靠 ——
+  // 元素可能在观察之后才被 React 填充内容，或者从隐藏变可见时没有触发回调。
+  // 结果就是某些区块（尤其是信息流卡片）永远停在中文。
+  // 这里每 2.5 秒轻量扫一次，把还没翻译的中文补上。
+  // 有 attempt 上限，不会无限刷 API。
+  let sweepTimer = null;
+
+  function startSafetySweep() {
+    if (sweepTimer) clearInterval(sweepTimer);
+
+    sweepTimer = setInterval(() => {
+      if (!settings.enabled) return;
+      if (isFlushing) return;          // 正在翻译就等下一轮
+      if (pending.size > 5) return;
+      // 服务端限流冷却期内完全停手，否则越撞越深
+      if (cooldownUntil && Date.now() < cooldownUntil) return;
+
+      let found = 0;
+
+      for (const node of collectTextNodes(document.body)) {
+ if (found >= 8) break;         // 每轮最多补 8 条：之前 25 条等于持续制造 429
+        if ((nodeAttempts.get(node) || 0) >= MAX_ATTEMPTS) continue;
+
+        seenNodes.add(node);
+        pending.add(node);
+        found++;
+      }
+
+      if (found) scheduleFlush();
+    }, 5000);
   }
 
   // ---------- 监听 DOM 变化 ----------
